@@ -9,6 +9,22 @@ SECURITY:
   `govulncheck` reported as reachable from the provider (standard-library
   `net/http`, `crypto/tls` and `crypto/x509`, plus the three modules).
 
+ENHANCEMENTS:
+
+* resource/mxroute_email_account: `password_wo` is now validated at plan time
+  as 8 to 72 characters, the bounds the API declares (previously only the
+  8-character minimum was checked).
+* resource/mxroute_spam_blacklist_entry, resource/mxroute_spam_whitelist_entry:
+  `entry` is now validated at plan time against the length (at most 254
+  characters) and character set the API declares.
+
+NOTES:
+
+* The provider is now built against the MXroute API spec as published on
+  2026-12-06. That revision reworked spam writes and email account updates;
+  the spam-write and read-only `limit` limitations noted under 1.0.0 remain
+  until they are re-tested against the live API.
+
 ## 1.0.0
 
 Compatibility: targets MXroute API 1.x.

@@ -3,6 +3,7 @@ package provider
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -88,7 +89,7 @@ func TestAccEmailAccountResource_createRequiresPassword(t *testing.T) {
 }
 
 // TestAccEmailAccountResource_passwordLengthValidator asserts the plan-time
-// minimum password length (spec minLength 8). Fires during plan.
+// password length bounds (spec minLength 8, maxLength 72). Fires during plan.
 func TestAccEmailAccountResource_passwordLengthValidator(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -100,7 +101,16 @@ resource "mxroute_email_account" "test" {
   username    = "tfacctest"
   password_wo = "short"
 }`,
-				ExpectError: regexp.MustCompile("at least 8"),
+				ExpectError: regexp.MustCompile("between 8 and 72"),
+			},
+			{
+				Config: fmt.Sprintf(`
+resource "mxroute_email_account" "test" {
+  domain      = "example.com"
+  username    = "tfacctest"
+  password_wo = %q
+}`, strings.Repeat("Aa1!", 18)+"x"),
+				ExpectError: regexp.MustCompile("between 8 and 72"),
 			},
 		},
 	})

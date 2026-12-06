@@ -2,6 +2,8 @@ package provider
 
 import (
 	"fmt"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -63,4 +65,32 @@ resource "mxroute_spam_blacklist_entry" "test" {
   entry  = %[2]q
 }
 `, domain, entry)
+}
+
+// TestAccSpamBlacklistEntryResource_entryValidator asserts the plan-time `entry`
+// constraints the spec declares (a character set and maxLength 254). No
+// PreCheck and no live account: the validators fire during plan, before any
+// API call.
+func TestAccSpamBlacklistEntryResource_entryValidator(t *testing.T) {
+	config := func(entry string) string {
+		return fmt.Sprintf(`
+resource "mxroute_spam_blacklist_entry" "test" {
+  domain = "example.com"
+  entry  = %q
+}`, entry)
+	}
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config:      config("bad sender@example.net"),
+				ExpectError: regexp.MustCompile("must contain only letters, numbers"),
+			},
+			{
+				Config:      config(strings.Repeat("a", 255)),
+				ExpectError: regexp.MustCompile("at most 254"),
+			},
+		},
+	})
 }

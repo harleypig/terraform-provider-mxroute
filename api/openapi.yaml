@@ -11,17 +11,49 @@ info:
     | Header | Description |
     |--------|-------------|
     | `X-Server` | Your mail server hostname (e.g., `eagle.mxlogin.com`) |
-    | `X-Username` | Your DirectAdmin username |
-    | `X-API-Key` | Your API key |
+    | `X-Username` | Your DirectAdmin username, or `reseller\|user` for an owned user |
+    | `X-API-Key` | Your complete API key password, or account password if permitted by DirectAdmin |
 
     Create API keys in your [mxpanel dashboard](https://panel.mxroute.com/api-keys.php).
+    Send the complete credential unchanged, including any colons. Do not prepend
+    the key ID; legacy `keyid:password` parsing is no longer supported.
+    Account passwords require DirectAdmin to permit password-based API access
+    (`api_with_password=yes` in the account's `user.conf`). Login keys are
+    unaffected by that setting.
+
+    ### Reseller impersonation
+
+    To manage an owned user, send `X-Username: reseller|user` with the reseller's
+    own complete API key in `X-API-Key` and their server in `X-Server`.
+    Each name must contain 1–16 letters, digits or underscores. Chained pipes
+    and self-impersonation are rejected; use a plain username for your own account.
+
+    The API verifies the credential owner's reseller role, then authenticates
+    to DirectAdmin as `reseller|user`. DirectAdmin must authorize the target;
+    the returned real and effective identities must match. Only ordinary user
+    targets are supported. Admin credentials and user-to-user impersonation
+    are not supported by this feature. The key's DirectAdmin restrictions remain
+    in force and must permit session queries, impersonation and the requested action.
+
+    All account and domain operations apply to the target user. Reseller-only
+    endpoints are unavailable while impersonating; send the plain reseller
+    username to manage users or packages. The reseller and all impersonated
+    targets share the reseller's rate-limit bucket on that server.
+
+    ```bash
+    curl 'https://api.mxroute.com/domains' \
+      -H 'X-Server: eagle.mxlogin.com' \
+      -H 'X-Username: reseller|user' \
+      -H 'X-API-Key: YOUR_RESELLER_API_KEY'
+    ```
 
     ## Rate Limits
 
     | Operation Type | Limit |
     |----------------|-------|
-    | Read (GET) | 100 requests/minute |
-    | Write (POST, PATCH, DELETE) | 20 requests/minute |
+    | Read (GET) | 200 requests/minute |
+    | Write (POST, PATCH, DELETE) | 60 requests/minute |
+    | Bulk/import | 10 requests/minute |
 
     Rate limit headers are included in every response:
     - `X-RateLimit-Limit`: Maximum requests allowed
@@ -71,7 +103,13 @@ tags:
   - name: Email Forwarders
     description: Email forwarding rules
   - name: Spam Settings
-    description: Spam filter configuration
+    description: |
+      Spam filter configuration. Sender lists are shared across an account's domains.
+      Every operation requires an owned domain. Writes preserve unrelated settings.
+      Request bodies are limited to 2048 bytes and accept only the documented field.
+      Unsupported or unavailable upstream settings cause an error, never default values.
+      Updates to the same account are serialized across the panel and REST API.
+      After an unconfirmed save, read the settings before deciding whether to retry.
   - name: DNS Info
     description: DNS configuration information (read-only)
   - name: Catch-All
@@ -92,7 +130,10 @@ components:
       in: header
       name: X-API-Key
       description: |
-        Your API key password (created at panel.mxroute.com/api-keys.php).
+        Your complete API key password (created at panel.mxroute.com/api-keys.php),
+        or account password if DirectAdmin permits password-based API access.
+        Sent unchanged, including colons. Do not prepend a key ID.
+        For reseller impersonation, use the reseller's key, not the target user's.
         Example: `Mx8d989005f0cded8371b7d7271c50K1`
     serverAuth:
       type: apiKey
@@ -106,8 +147,10 @@ components:
       in: header
       name: X-Username
       description: |
-        Your DirectAdmin username (shown on API Keys page).
-        Example: `johndoe`
+        Your DirectAdmin username (shown on API Keys page), or `reseller|user`
+        to act as an ordinary user owned by that reseller. Each name is 1–16
+        letters, digits or underscores. Use the reseller's key with the pipe form.
+        Examples: `johndoe`, `reseller|johndoe`.
 
   schemas:
     SuccessResponse:
@@ -325,6 +368,7 @@ components:
             email_accounts:
               type: integer
               nullable: true
+              description: Usable customer mailbox limit; excludes the system mailbox. Zero permits no customer mailboxes; null means unlimited.
             email_forwarders:
               type: integer
               nullable: true
@@ -333,6 +377,20 @@ components:
               nullable: true
 
   responses:
+    SpamUnavailable:
+      description: Spam settings could not be safely read or the update could not be confirmed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+    SpamBusy:
+      description: Another account update is in progress or secure update locking is unavailable
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
     Unauthorized:
       description: Authentication failed
       content:
@@ -681,8 +739,9 @@ paths:
                   example: your_mailbox
                 password:
                   type: string
-                  description: Must be 8+ characters and contain at least one uppercase letter, one lowercase letter, and one number.
+                  description: Must be 8–72 characters and meet the selected mail server's character and strength requirements.
                   minLength: 8
+                  maxLength: 72
                 quota:
                   type: integer
                   description: Storage quota in MB (0 = unlimited)
@@ -727,6 +786,10 @@ paths:
 
     patch:
       summary: Update email account
+      description: >-
+        Resolves the mailbox local part case-insensitively to its existing name
+        within the owned domain before updating it. A failed or ambiguous mailbox
+        lookup prevents the update. Omitted quota and limit fields remain unchanged.
       tags: [Email Accounts]
       requestBody:
         required: true
@@ -737,8 +800,9 @@ paths:
               properties:
                 password:
                   type: string
-                  description: Must be 8+ characters and contain at least one uppercase letter, one lowercase letter, and one number.
+                  description: New password (8–72 characters). Must also meet the selected mail server's character and strength requirements. Omit to keep the current password.
                   minLength: 8
+                  maxLength: 72
                 quota:
                   type: integer
                   description: New quota in MB
@@ -748,6 +812,24 @@ paths:
       responses:
         '200':
           description: Account updated
+        '400':
+          description: Invalid input. Recognized backend password-character and password-strength rejections return distinct messages with field password.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Domain or email account not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Mailbox lookup failed or was ambiguous, or the backend update failed for an unrecognized reason. Raw backend errors are not returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
     delete:
       summary: Delete email account
@@ -847,6 +929,14 @@ paths:
       summary: Get spam settings
       tags: [Spam Settings]
       responses:
+        '400':
+          description: Invalid domain, entry, score, or JSON body
+        '403':
+          description: The effective mail account could not be verified
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/SpamUnavailable'
         '200':
           description: Current spam settings
           content:
@@ -873,6 +963,7 @@ paths:
             schema:
               type: object
               required: [high_score]
+              additionalProperties: false
               properties:
                 high_score:
                   type: integer
@@ -880,6 +971,16 @@ paths:
                   minimum: 1
                   maximum: 50
       responses:
+        '503':
+          $ref: '#/components/responses/SpamBusy'
+        '400':
+          description: Invalid domain, entry, score, or JSON body
+        '403':
+          description: The effective mail account could not be verified
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/SpamUnavailable'
         '200':
           description: Settings updated
 
@@ -895,6 +996,14 @@ paths:
       summary: Get spam whitelist
       tags: [Spam Settings]
       responses:
+        '400':
+          description: Invalid domain, entry, score, or JSON body
+        '403':
+          description: The effective mail account could not be verified
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/SpamUnavailable'
         '200':
           description: Whitelist entries
           content:
@@ -919,12 +1028,27 @@ paths:
             schema:
               type: object
               required: [entry]
+              additionalProperties: false
               properties:
                 entry:
                   type: string
+                  maxLength: 254
+                  pattern: '^[a-zA-Z0-9@.\-_*+=]+$'
                   description: Email or pattern (supports wildcards)
                   example: "*@trusted.com"
       responses:
+        '409':
+          description: The entry already exists (case-insensitive)
+        '503':
+          $ref: '#/components/responses/SpamBusy'
+        '400':
+          description: Invalid domain, entry, score, or JSON body
+        '403':
+          description: The effective mail account could not be verified
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/SpamUnavailable'
         '201':
           description: Entry added
 
@@ -945,6 +1069,16 @@ paths:
       summary: Remove from whitelist
       tags: [Spam Settings]
       responses:
+        '503':
+          $ref: '#/components/responses/SpamBusy'
+        '400':
+          description: Invalid domain, entry, score, or JSON body
+        '403':
+          description: The effective mail account could not be verified
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/SpamUnavailable'
         '204':
           description: Entry removed
 
@@ -960,6 +1094,14 @@ paths:
       summary: Get spam blacklist
       tags: [Spam Settings]
       responses:
+        '400':
+          description: Invalid domain, entry, score, or JSON body
+        '403':
+          description: The effective mail account could not be verified
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/SpamUnavailable'
         '200':
           description: Blacklist entries
 
@@ -973,10 +1115,25 @@ paths:
             schema:
               type: object
               required: [entry]
+              additionalProperties: false
               properties:
                 entry:
                   type: string
+                  maxLength: 254
+                  pattern: '^[a-zA-Z0-9@.\-_*+=]+$'
       responses:
+        '409':
+          description: The entry already exists (case-insensitive)
+        '503':
+          $ref: '#/components/responses/SpamBusy'
+        '400':
+          description: Invalid domain, entry, score, or JSON body
+        '403':
+          description: The effective mail account could not be verified
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/SpamUnavailable'
         '201':
           description: Entry added
 
@@ -997,6 +1154,16 @@ paths:
       summary: Remove from blacklist
       tags: [Spam Settings]
       responses:
+        '503':
+          $ref: '#/components/responses/SpamBusy'
+        '400':
+          description: Invalid domain, entry, score, or JSON body
+        '403':
+          description: The effective mail account could not be verified
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/SpamUnavailable'
         '204':
           description: Entry removed
 
@@ -1370,7 +1537,7 @@ paths:
                   default: "1"
                 email_accounts:
                   type: string
-                  description: Number of email accounts or "unlimited"
+                  description: Usable customer mailbox limit or "unlimited". Zero permits no customer mailboxes; the system mailbox does not consume this allowance.
                   default: "100"
                 email_forwarders:
                   type: string
@@ -1424,6 +1591,7 @@ paths:
                   type: string
                 email_accounts:
                   type: string
+                  description: Usable customer mailbox limit or "unlimited". Zero permits no customer mailboxes; omit to preserve the existing limit.
                 email_forwarders:
                   type: string
                 domain_pointers:
