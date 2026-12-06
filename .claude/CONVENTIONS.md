@@ -100,7 +100,7 @@ Follow the `terraform-provider-patterns` skill:
 ## Toolchain & reproducibility
 
 Per `go.md`: the Go version and dev tools are pinned in `go.mod`
-(`go 1.25.11`, `tool` directives), so a local Go ≥ 1.21 builds it via
+(`go 1.26.11`, `tool` directives), so a local Go ≥ 1.21 builds it via
 `GOTOOLCHAIN=auto`. CI uses `actions/setup-go` with `go-version-file: go.mod`.
 Keep the pinned patch current — `govulncheck` (below) flags stdlib CVEs, and
 the fix is usually a patch bump here.
