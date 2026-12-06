@@ -9,6 +9,11 @@ on:
 jobs:
   lock:
     runs-on: ubuntu-latest
+    # The repository's default workflow token is read-only, and locking a
+    # thread is a write to it.
+    permissions:
+      issues: write
+      pull-requests: write
     steps:
       # NOTE: When TSCCR updates the GitHub action version, update the template workflow file to avoid drift:
       # https://github.com/hashicorp/terraform-devex-repos/blob/main/modules/repo/workflows/lock.tftpl
