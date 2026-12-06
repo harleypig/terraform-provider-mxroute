@@ -29,8 +29,9 @@ Recipe skills: `terraform-provider-patterns` (this repo's acceptance tier),
   vars → `X-Server` / `X-Username` / `X-API-Key`). `TF_ACC=1` is required, so a
   plain `go test` never touches the account.
 - Every acceptance test sets **`CheckDestroy`** to confirm cleanup.
-- The account has one domain (`harleypig.com`); tests that create mailboxes /
-  forwarders / pointers must tear them down and must not disturb live mail.
+- The account carries live mail (`harleypig.com`), and the suite runs against
+  the test domain (`harleypig.dev`); tests that create mailboxes / forwarders
+  / pointers must tear them down and must not disturb live mail.
 
 ## Running
 
