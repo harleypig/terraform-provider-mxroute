@@ -1,0 +1,5 @@
+# The upstream MXroute API spec snapshot carries a curl example whose key is
+# the placeholder YOUR_RESELLER_API_KEY. The snapshot must stay byte-identical
+# to the official document, so the finding is ignored here by fingerprint
+# rather than edited out or marked inline.
+api/openapi.yaml:curl-auth-header:44

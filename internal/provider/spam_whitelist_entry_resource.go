@@ -51,7 +51,7 @@ func (r *SpamWhitelistEntryResource) Schema(ctx context.Context, req resource.Sc
 		MarkdownDescription: "Manages a single entry in a domain's spam whitelist. The whitelist is a set of address patterns, so there is no in-place update: changing `domain` or `entry` replaces the resource.",
 		Attributes: map[string]schema.Attribute{
 			"domain": requiredReplaceString("The domain whose spam whitelist the entry belongs to (e.g. `example.com`)."),
-			"entry":  requiredReplaceString("The whitelist entry — an address or pattern to always accept (wildcards like `*@trusted.com` are supported)."),
+			"entry":  spamListEntryAttribute("The whitelist entry — an address or pattern to always accept (wildcards like `*@trusted.com` are supported)."),
 			"id":     computedIDAttribute("Resource identifier — `<domain>/<entry>`."),
 		},
 	}

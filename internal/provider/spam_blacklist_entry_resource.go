@@ -51,7 +51,7 @@ func (r *SpamBlacklistEntryResource) Schema(ctx context.Context, req resource.Sc
 		MarkdownDescription: "Manages a single entry in a mail domain's spam blacklist on the MXroute account. An entry is a sender address or domain whose mail is always rejected. MXroute exposes no in-place update for a blacklist entry, so changing any attribute replaces the resource.",
 		Attributes: map[string]schema.Attribute{
 			"domain": requiredReplaceString("The parent domain the blacklist entry belongs to (e.g. `example.com`)."),
-			"entry":  requiredReplaceString("The blacklist entry — a sender address or domain to reject (e.g. `spammer@example.net`)."),
+			"entry":  spamListEntryAttribute("The blacklist entry — a sender address or domain to reject (e.g. `spammer@example.net`)."),
 			"id":     computedIDAttribute("Resource identifier — `<domain>/<entry>`."),
 		},
 	}
