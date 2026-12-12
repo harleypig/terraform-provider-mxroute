@@ -1,3 +1,14 @@
+## Unreleased
+
+Compatibility: targets MXroute API 1.x.
+
+SECURITY:
+
+* Build with Go 1.26.12 and update `golang.org/x/net` to v0.65.0, clearing
+  three known vulnerabilities that `govulncheck` reported as reachable from
+  the provider (GO-2026-7049, GO-2026-7051 and GO-2026-7052, in the
+  standard-library `net/http` and in `golang.org/x/net`).
+
 ## 1.1.0
 
 Compatibility: targets MXroute API 1.x.

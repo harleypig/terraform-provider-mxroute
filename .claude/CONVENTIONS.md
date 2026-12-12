@@ -107,7 +107,7 @@ Follow the `terraform-provider-patterns` skill:
 
 ## Toolchain & reproducibility
 
-Per `go.md`: the Go version is pinned in `go.mod` (`go 1.26.11`), so a local
+Per `go.md`: the Go version is pinned in `go.mod` (`go 1.26.12`), so a local
 Go ≥ 1.21 builds it via `GOTOOLCHAIN=auto`. The dev tools (`tfplugindocs`) are
 pinned in their own module, `tools/go.mod`, and imported from
 `tools/tools.go`. CI uses `actions/setup-go` with `go-version-file: go.mod`.
