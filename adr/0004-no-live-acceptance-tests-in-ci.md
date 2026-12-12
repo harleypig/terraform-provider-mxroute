@@ -2,6 +2,10 @@
 
 - Status: accepted
 - Date: 2026-07-08
+- Note (2026-12-11): the test domain named under *Context* is out of date.
+  `harleypig.dev` became a real server, so the runner now requires
+  `MXROUTE_TEST_DOMAIN` and accepts only `e2e-<run>.harleydev.com` names. The
+  decision is unchanged.
 
 ## Context
 
