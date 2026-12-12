@@ -37,5 +37,4 @@ func TestTestDomainAllowed(t *testing.T) {
 			t.Errorf("testDomainAllowed(%q) = %v, want %v", tc.domain, got, tc.want)
 		}
 	}
-
 }
