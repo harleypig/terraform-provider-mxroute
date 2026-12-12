@@ -123,8 +123,8 @@ the fix is usually a patch bump here.
 - **Code smell / complexity:** `staticcheck` + `gocyclo` (min-complexity 20)
   run inside golangci-lint.
 - **Security:** `gosec` (SAST) inside golangci-lint; `govulncheck` (SCA / stdlib
-  vuln scan, call-graph aware) as its own CI job; `gitleaks` +
-  `detect-private-key` (secrets) in pre-commit.
+  vuln scan, call-graph aware) as its own CI job, which also runs alone on a
+  weekly schedule; `gitleaks` + `detect-private-key` (secrets) in pre-commit.
 - **Tests:** `go test -cover` (unit) + `terraform-plugin-testing` acceptance —
   see [TESTS.md](TESTS.md).
 - **Docs:** `tfplugindocs` via `go generate`, kept current. `make generate`
