@@ -4,47 +4,75 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// testAccTestDomain returns the throwaway domain acceptance tests may create
-// and destroy. It must be set and must never be the live production domain.
-func testAccTestDomain(t *testing.T) string {
-	t.Helper()
+// maintainerZones are the DNS zones behind the maintainer's live MXroute
+// account. A test domain at or under one of them is refused unless it is an
+// ephemeral e2e name (e2eDomainRE). Any other name passes, so a contributor
+// can run the suite against a throwaway domain on their own account.
+var maintainerZones = []string{"harleypig.com", "harleypig.dev", "harleydev.com"}
 
-	domain := os.Getenv("MXROUTE_TEST_DOMAIN")
-	if domain == "" {
-		t.Skip("MXROUTE_TEST_DOMAIN not set; skipping domain acceptance test")
+// e2eDomainRE matches e2e-<run>.harleydev.com, or a name under one: the only
+// names in the maintainer's zones the suite may create and destroy.
+var e2eDomainRE = regexp.MustCompile(
+	`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)*e2e-[a-z0-9]([a-z0-9-]*[a-z0-9])?\.harleydev\.com$`)
+
+// testDomainAllowed reports whether the acceptance suite may target domain.
+func testDomainAllowed(domain string) bool {
+	// Case and a trailing dot do not change which zone a name is in, so a
+	// live name cannot pass by being spelled differently.
+	name := strings.TrimSuffix(strings.ToLower(domain), ".")
+
+	for _, zone := range maintainerZones {
+		if name == zone || strings.HasSuffix(name, "."+zone) {
+			return e2eDomainRE.MatchString(domain)
+		}
 	}
 
-	if domain == "harleypig.com" {
-		t.Fatal("MXROUTE_TEST_DOMAIN must be a throwaway domain, never the live harleypig.com")
+	return true
+}
+
+// testAccDomainFromEnv returns the domain named by the environment variable
+// key. It skips the test when the variable is unset, and fails it when the
+// name is one the suite must never touch.
+func testAccDomainFromEnv(t *testing.T, key, skipMsg string) string {
+	t.Helper()
+
+	domain := os.Getenv(key)
+	if domain == "" {
+		t.Skip(skipMsg)
+	}
+
+	if !testDomainAllowed(domain) {
+		t.Fatalf("%s=%q is a live name; in the maintainer's zones only e2e-<run>.harleydev.com names are test domains", key, domain)
 	}
 
 	return domain
 }
 
+// testAccTestDomain returns the throwaway domain acceptance tests may create
+// and destroy.
+func testAccTestDomain(t *testing.T) string {
+	t.Helper()
+
+	return testAccDomainFromEnv(t, "MXROUTE_TEST_DOMAIN",
+		"MXROUTE_TEST_DOMAIN not set; skipping domain acceptance test")
+}
+
 // testAccUnverifiedDomain returns a domain that is NOT ownership-verified on the
 // account, for the negative "verification required" test. It is a separate knob
 // from testAccTestDomain because that one is verified (adds succeed): here we
-// need one that is deliberately left unverified (harleydev.com, per harleydev's
-// e2e/mxroute.md). Skips when unset, and never the live domain.
+// need one deliberately left unverified.
 func testAccUnverifiedDomain(t *testing.T) string {
 	t.Helper()
 
-	domain := os.Getenv("MXROUTE_TEST_UNVERIFIED_DOMAIN")
-	if domain == "" {
-		t.Skip("MXROUTE_TEST_UNVERIFIED_DOMAIN not set; skipping unverified-domain 422 test")
-	}
-
-	if domain == "harleypig.com" {
-		t.Fatal("MXROUTE_TEST_UNVERIFIED_DOMAIN must be a throwaway domain, never the live harleypig.com")
-	}
-
-	return domain
+	return testAccDomainFromEnv(t, "MXROUTE_TEST_UNVERIFIED_DOMAIN",
+		"MXROUTE_TEST_UNVERIFIED_DOMAIN not set; skipping unverified-domain 422 test")
 }
 
 // testAccCheckDomainDestroy confirms the domain is gone after the test.
