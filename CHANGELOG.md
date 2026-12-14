@@ -1,4 +1,4 @@
-## Unreleased
+## 1.1.1
 
 Compatibility: targets MXroute API 1.x.
 
