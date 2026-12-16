@@ -140,8 +140,8 @@ components:
       in: header
       name: X-Server
       description: |
-        Your mail server hostname (shown on API Keys page).
-        Example: `eagle.mxlogin.com`
+        Use the hostname shown on the panel’s API Keys page.
+        For London, use `london.mxrouting.net`.
     usernameAuth:
       type: apiKey
       in: header
